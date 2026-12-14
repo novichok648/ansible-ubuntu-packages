@@ -1,0 +1,10 @@
+server {
+    listen 127.0.0.1:{{ nginx_demo.port }};
+    server_name localhost;
+    root {{ nginx_demo.root }};
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

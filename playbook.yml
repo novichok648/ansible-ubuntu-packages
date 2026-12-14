@@ -2,16 +2,74 @@
 - name: Set up Nginx
   hosts: ubuntu
   become: true
-  tasks:
-    - name: Install Nginx
-      ansible.builtin.apt:
-        name: nginx
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
+  vars:
+    nginx_packages:
+      - nginx
+    nginx_demo:
+      root: /var/www/ansible-demo
+      port: 8080
+      title: Nginx Demo
+    nginx_directories:
+      - path: "{{ nginx_demo.root }}"
+        mode: "0755"
+      - path: "{{ nginx_demo.root }}/css"
+        mode: "0755"
+      - path: "{{ nginx_demo.root }}/images"
+        mode: "0755"
 
-    - name: Start and enable Nginx
+  tasks:
+    - name: Configure Nginx on Debian and Ubuntu
+      when: ansible_facts['os_family'] == 'Debian'
+      block:
+        - name: Install Nginx packages
+          ansible.builtin.apt:
+            name: "{{ nginx_packages }}"
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Create demo site directories
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "{{ item.mode }}"
+          loop: "{{ nginx_directories }}"
+          loop_control:
+            label: "{{ item.path }}"
+
+        - name: Deploy demo page
+          ansible.builtin.template:
+            src: index.html.j2
+            dest: "{{ nginx_demo.root }}/index.html"
+            owner: root
+            group: root
+            mode: "0644"
+
+        - name: Deploy demo site configuration
+          ansible.builtin.template:
+            src: ansible-demo.conf.j2
+            dest: /etc/nginx/conf.d/ansible-demo.conf
+            owner: root
+            group: root
+            mode: "0644"
+          notify: nginx configuration changed
+
+        - name: Start and enable Nginx
+          ansible.builtin.service:
+            name: nginx
+            state: started
+            enabled: true
+
+  handlers:
+    - name: Validate Nginx configuration
+      listen: nginx configuration changed
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload Nginx
+      listen: nginx configuration changed
       ansible.builtin.service:
         name: nginx
-        state: started
-        enabled: true
+        state: reloaded
